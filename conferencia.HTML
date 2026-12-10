@@ -3,8 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Conferencia IA Directa (Sin Servidor)</title>
-    <!-- PeerJS para conectar ambos celulares directamente en tiempo real -->
+    <title>Conferencia IA Directa (Con Diagnóstico)</title>
     <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
@@ -27,16 +26,21 @@
         }
         .btn-mod { background: #10b981; color: #052e16; }
         .btn-mic { background: #f59e0b; color: #451a03; }
+        .btn-test {
+            background: #334155; color: #e2e8f0; padding: 8px 12px; border: 1px solid #475569;
+            border-radius: 8px; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+        }
 
         /* Vista Moderador */
         #mod-screen { display: none; flex-direction: column; height: 100vh; }
         .mod-header {
-            background: #1e293b; padding: 12px 16px; border-bottom: 1px solid #334155;
-            display: flex; justify-content: space-between; align-items: center; gap: 10px;
+            background: #1e293b; padding: 12px 14px; border-bottom: 1px solid #334155;
+            display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
         }
+        .header-actions { display: flex; gap: 8px; align-items: center; }
         #btn-toggle-listen {
-            padding: 10px 16px; border-radius: 999px; border: none; font-weight: 800;
-            font-size: 0.85rem; cursor: pointer; transition: 0.2s; white-space: nowrap;
+            padding: 10px 14px; border-radius: 999px; border: none; font-weight: 800;
+            font-size: 0.82rem; cursor: pointer; transition: 0.2s; white-space: nowrap;
         }
         .state-off { background: #ef4444; color: #fff; }
         .state-on { background: #10b981; color: #052e16; box-shadow: 0 0 15px rgba(16, 185, 129, 0.5); }
@@ -47,6 +51,12 @@
         .msg-bubble {
             background: #1e293b; border-left: 4px solid #38bdf8; border-radius: 10px;
             padding: 12px 14px; animation: fadeIn 0.2s ease;
+        }
+        .msg-bubble.sys-log {
+            background: #172033; border-left-color: #f59e0b; font-size: 0.85rem; color: #cbd5e1;
+        }
+        .msg-bubble.sys-err {
+            background: #2a1215; border-left-color: #ef4444; font-size: 0.85rem; color: #fca5a5;
         }
         .msg-bubble.read { opacity: 0.45; border-left-color: #64748b; }
         .msg-meta {
@@ -59,18 +69,19 @@
         /* Vista Micrófono */
         #mic-screen {
             display: none; flex-direction: column; align-items: center; justify-content: center;
-            height: 100vh; padding: 24px; text-align: center;
+            height: 100vh; padding: 20px; text-align: center;
         }
         .pulse-ring {
-            width: 100px; height: 100px; border-radius: 50%; background: #334155;
-            display: flex; align-items: center; justify-content: center; font-size: 2.3rem;
-            margin-bottom: 16px; transition: 0.2s;
+            width: 90px; height: 90px; border-radius: 50%; background: #334155;
+            display: flex; align-items: center; justify-content: center; font-size: 2.1rem;
+            margin-bottom: 12px; transition: 0.2s;
         }
         .pulse-ring.active { background: #ef4444; box-shadow: 0 0 30px rgba(239, 68, 68, 0.6); }
-        .timer-box { font-size: 2.2rem; font-family: monospace; font-weight: bold; color: #38bdf8; margin: 8px 0; }
+        .timer-box { font-size: 2rem; font-family: monospace; font-weight: bold; color: #38bdf8; margin: 6px 0; }
         .transcript-preview {
             background: #1e293b; border-radius: 10px; padding: 12px; width: 100%; max-width: 420px;
-            height: 110px; overflow-y: auto; font-size: 0.85rem; color: #cbd5e1; text-align: left;
+            height: 120px; overflow-y: auto; font-size: 0.85rem; color: #cbd5e1; text-align: left;
+            margin-bottom: 12px; border: 1px solid #334155;
         }
         .badge-conn {
             display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 0.72rem;
@@ -80,19 +91,19 @@
 </head>
 <body>
 
-    <!-- PANTALLA 1: CONFIGURACIÓN RÁPIDA -->
+    <!-- PANTALLA 1: CONFIGURACIÓN -->
     <div id="setup-screen">
         <div class="card">
             <h1>Conferencia IA Directa</h1>
             <p style="font-size: 0.82rem; color: #94a3b8; margin-bottom: 14px;">
-                Conexión directa entre celulares sin PC ni túneles.
+                Conexión directa P2P + Diagnóstico en tiempo real.
             </p>
 
-            <label>1. Nombre de Sala (Debe ser igual en ambos celulares):</label>
+            <label>1. Nombre de Sala (Igual en ambos celulares):</label>
             <input type="text" id="room-code" placeholder="ej: charla2026" value="sala-evento-01">
 
-            <label>2. Tu API Key de Google Gemini (Solo necesaria en el Micrófono):</label>
-            <input type="password" id="gemini-key" placeholder="AIzaSy... o AQ....">
+            <label>2. API Key de Google AI Studio (Debe empezar con AIzaSy...):</label>
+            <input type="password" id="gemini-key" placeholder="AIzaSy...">
 
             <button class="btn btn-mod" onclick="iniciarRol('mod')">📱 Celular 3: Moderador (Chat)</button>
             <button class="btn btn-mic" onclick="iniciarRol('mic')">🎙️ Celular 2: Micrófono (Escucha + IA)</button>
@@ -104,31 +115,33 @@
         <div class="mod-header">
             <div>
                 <div style="font-weight: 800; font-size: 1rem;">Público En Vivo</div>
-                <div id="mod-conn-status" class="badge-conn">Esperando al Celular Micrófono...</div>
+                <div id="mod-conn-status" class="badge-conn">Esperando Micrófono...</div>
             </div>
-            <button id="btn-toggle-listen" class="state-off" onclick="toggleEscucha()">ACTIVAR CHAT</button>
+            <div class="header-actions">
+                <button class="btn-test" onclick="solicitarPruebaRemota()">🧪 Probar IA</button>
+                <button id="btn-toggle-listen" class="state-off" onclick="toggleEscucha()">ACTIVAR CHAT</button>
+            </div>
         </div>
         <div id="chat-feed">
-            <div style="text-align:center; color:#64748b; margin-top:40px; font-size:0.9rem;">
-                1. Abre el rol Micrófono en el otro celular con el mismo Nombre de Sala.<br><br>
-                2. Cuando veas "Micrófono Conectado", pulsa <b>ACTIVAR CHAT</b>.
+            <div style="text-align:center; color:#64748b; margin-top:30px; font-size:0.88rem;">
+                Conecta el celular Micrófono y pulsa <b>🧪 Probar IA</b> para verificar que Gemini responde antes de empezar.
             </div>
         </div>
     </div>
 
-    <!-- PANTALLA 3: MICRÓFONO + IA DIRECTA -->
+    <!-- PANTALLA 3: MICRÓFONO -->
     <div id="mic-screen">
         <div class="pulse-ring" id="mic-icon">🎙️</div>
-        <h2 id="mic-state-title">Conectando sala...</h2>
+        <h2 id="mic-state-title" style="font-size: 1.1rem;">Conectando sala...</h2>
         <div id="mic-conn-status" class="badge-conn">Iniciando P2P...</div>
         <div class="timer-box" id="mic-timer">00 / 30s</div>
-        <p style="font-size: 0.8rem; color: #94a3b8; margin-bottom: 12px;">Envío directo a Gemini cada 30 segundos</p>
-        <div class="transcript-preview" id="mic-live-text">Listo para escuchar...</div>
+        <div class="transcript-preview" id="mic-live-text">Esperando activación...</div>
+        <button class="btn-test" onclick="ejecutarPruebaLocal()">🧪 Enviar texto de prueba a Gemini ahora</button>
     </div>
 
 <script>
     const TIEMPO_BLOQUE_SEG = 30;
-    const MIN_CARACTERES = 15;
+    const MIN_CARACTERES = 10;
     const NOMBRES_PUBLICO = [
         "Martín G.", "Valeria R.", "Lucas M.", "Sofía P.",
         "Diego C.", "Camila T.", "Javier A.", "Elena S.", "Facundo L."
@@ -158,7 +171,7 @@
             return;
         }
         if (rol === "mic" && GEMINI_KEY.length < 20) {
-            alert("En el celular Micrófono debes pegar tu API Key válida de Google AI Studio.");
+            alert("Pega tu API Key válida de Google AI Studio (empieza con AIzaSy...).");
             return;
         }
 
@@ -178,6 +191,9 @@
         }
     }
 
+    // ==========================================
+    // MODERADOR
+    // ==========================================
     function iniciarPeerModerador() {
         const peerId = `conf-mod-${SALA_ID}`;
         peer = new Peer(peerId);
@@ -197,6 +213,8 @@
             conn.on("data", (data) => {
                 if (data.tipo === "preguntas" && Array.isArray(data.items)) {
                     agregarPreguntasAlChat(data.items);
+                } else if (data.tipo === "log") {
+                    agregarLogAlChat(data.texto, data.esError);
                 }
             });
 
@@ -206,8 +224,7 @@
         });
 
         peer.on("error", (err) => {
-            console.error(err);
-            actualizarBadge("mod-conn-status", "⚠️ Error de red P2P (recarga si persiste)", "#f59e0b");
+            actualizarBadge("mod-conn-status", "⚠️ Error P2P: " + err.type, "#f59e0b");
         });
     }
 
@@ -223,16 +240,41 @@
         }
         if (conexionP2P && conexionP2P.open) {
             conexionP2P.send({ tipo: "estado", activa: escuchaActiva });
+        } else {
+            agregarLogAlChat("El celular Micrófono aún no está conectado.", true);
+        }
+    }
+
+    function solicitarPruebaRemota() {
+        if (conexionP2P && conexionP2P.open) {
+            agregarLogAlChat("⏳ Solicitando prueba de IA al celular Micrófono...", false);
+            conexionP2P.send({ tipo: "test" });
+        } else {
+            agregarLogAlChat("❌ No hay conexión con el celular Micrófono.", true);
         }
     }
 
     let primerMensaje = true;
-    function agregarPreguntasAlChat(preguntas) {
-        const feed = document.getElementById("chat-feed");
+    function limpiarPlaceholder() {
         if (primerMensaje) {
-            feed.innerHTML = "";
+            document.getElementById("chat-feed").innerHTML = "";
             primerMensaje = false;
         }
+    }
+
+    function agregarLogAlChat(texto, esError) {
+        limpiarPlaceholder();
+        const feed = document.getElementById("chat-feed");
+        const div = document.createElement("div");
+        div.className = `msg-bubble ${esError ? "sys-err" : "sys-log"}`;
+        div.textContent = texto;
+        feed.appendChild(div);
+        feed.scrollTop = feed.scrollHeight;
+    }
+
+    function agregarPreguntasAlChat(preguntas) {
+        limpiarPlaceholder();
+        const feed = document.getElementById("chat-feed");
         const hora = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
         preguntas.forEach(texto => {
@@ -252,6 +294,16 @@
         });
     }
 
+    // ==========================================
+    // MICRÓFONO + IA
+    // ==========================================
+    function enviarLogAlModerador(texto, esError = false) {
+        document.getElementById("mic-live-text").textContent = texto;
+        if (conexionP2P && conexionP2P.open) {
+            conexionP2P.send({ tipo: "log", texto: texto, esError: esError });
+        }
+    }
+
     function iniciarPeerMicrofono() {
         peer = new Peer();
         peer.on("open", () => {
@@ -266,16 +318,20 @@
         conexionP2P.on("open", () => {
             actualizarBadge("mic-conn-status", "🟢 Conectado al Moderador", "#10b981");
             document.getElementById("mic-state-title").textContent = "En pausa (Esperando botón)";
+            enviarLogAlModerador("✅ Celular Micrófono listo y vinculado.");
         });
 
         conexionP2P.on("data", (data) => {
             if (data.tipo === "estado") {
                 escuchaActiva = data.activa;
+                enviarLogAlModerador(escuchaActiva ? "🎙️ Micrófono activado, escuchando..." : "⏸️ Micrófono pausado.");
+            } else if (data.tipo === "test") {
+                ejecutarPruebaLocal();
             }
         });
 
         conexionP2P.on("close", () => {
-            actualizarBadge("mic-conn-status", "🔴 Reconectando con Moderador...", "#ef4444");
+            actualizarBadge("mic-conn-status", "🔴 Reconectando...", "#ef4444");
             setTimeout(conectarConModerador, 3000);
         });
     }
@@ -289,7 +345,7 @@
     function prepararReconocimientoVoz() {
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SpeechRecognition) {
-            alert("Usa Google Chrome en Android para habilitar el reconocimiento de voz.");
+            enviarLogAlModerador("❌ Este navegador no soporta reconocimiento de voz. Usa Google Chrome.", true);
             return;
         }
         recognition = new SpeechRecognition();
@@ -310,9 +366,17 @@
             document.getElementById("mic-live-text").textContent = (bufferTexto + textoEnCurso).slice(-350);
         };
 
+        recognition.onerror = (event) => {
+            if (event.error !== "no-speech") {
+                enviarLogAlModerador(`⚠️ Error de micrófono (${event.error}). Verifica permisos de Chrome.`, true);
+            }
+        };
+
         recognition.onend = () => {
             if (grabandoVoz) {
-                try { recognition.start(); } catch (e) {}
+                setTimeout(() => {
+                    try { recognition.start(); } catch (e) {}
+                }, 300);
             }
         };
     }
@@ -342,6 +406,8 @@
                 segundosAcumulados = 0;
                 if (textoAEnviar.length >= MIN_CARACTERES) {
                     consultarGeminiDirecto(textoAEnviar);
+                } else {
+                    enviarLogAlModerador("⚠️ Pasaron 30s pero el micrófono no captó palabras claras. Acércalo al parlante.", true);
                 }
             }
         } else {
@@ -362,9 +428,13 @@
         }
     }
 
+    function ejecutarPruebaLocal() {
+        const textoDemo = "Hoy estamos hablando sobre cómo la inteligencia artificial y las nuevas tecnologías ayudan a mejorar la educación y el trabajo en comunidades locales.";
+        consultarGeminiDirecto(textoDemo);
+    }
+
     async function consultarGeminiDirecto(transcripcion) {
-        const preview = document.getElementById("mic-live-text");
-        preview.textContent = "⚡ Generando preguntas en Gemini...";
+        enviarLogAlModerador("⚡ Texto captado, consultando a Gemini...");
 
         const prompt =
             "Eres un simulador de público en vivo en una conferencia presencial.\n" +
@@ -392,7 +462,7 @@
 
             const data = await response.json();
             if (!response.ok) {
-                throw new Error(data.error?.message || "Clave rechazada por Google AI");
+                throw new Error(data.error?.message || `HTTP ${response.status}`);
             }
 
             const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
@@ -404,11 +474,12 @@
 
             if (preguntas.length > 0 && conexionP2P && conexionP2P.open) {
                 conexionP2P.send({ tipo: "preguntas", items: preguntas });
-                preview.textContent = `✅ ${preguntas.length} preguntas enviadas al chat.`;
+                document.getElementById("mic-live-text").textContent = `✅ ${preguntas.length} preguntas enviadas.`;
+            } else {
+                enviarLogAlModerador("⚠️ Gemini respondió vacío o se perdió la conexión P2P.", true);
             }
         } catch (err) {
-            console.error(err);
-            preview.textContent = "❌ Error Gemini: " + err.message;
+            enviarLogAlModerador("❌ Error Gemini: " + err.message, true);
         }
     }
 </script>
