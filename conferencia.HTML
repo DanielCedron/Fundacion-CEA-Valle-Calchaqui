@@ -92,7 +92,7 @@
             <input type="text" id="room-code" placeholder="ej: charla2026" value="sala-evento-01">
 
             <label>2. Tu API Key de Google Gemini (Solo necesaria en el Micrófono):</label>
-            <input type="password" id="gemini-key" placeholder="AIzaSy...">
+            <input type="password" id="gemini-key" placeholder="AIzaSy... o AQ....">
 
             <button class="btn btn-mod" onclick="iniciarRol('mod')">📱 Celular 3: Moderador (Chat)</button>
             <button class="btn btn-mic" onclick="iniciarRol('mic')">🎙️ Celular 2: Micrófono (Escucha + IA)</button>
@@ -140,14 +140,12 @@
     let GEMINI_KEY = "";
     let SALA_ID = "";
 
-    // Variables de voz
     let segundosAcumulados = 0;
     let bufferTexto = "";
     let textoEnCurso = "";
     let recognition = null;
     let grabandoVoz = false;
 
-    // Cargar datos guardados en el navegador del celular
     if (localStorage.getItem("conf_room")) document.getElementById("room-code").value = localStorage.getItem("conf_room");
     if (localStorage.getItem("conf_gemini_key")) document.getElementById("gemini-key").value = localStorage.getItem("conf_gemini_key");
 
@@ -159,8 +157,8 @@
             alert("Escribe un nombre de sala.");
             return;
         }
-        if (rol === "mic" && !GEMINI_KEY.startsWith("AIza")) {
-            alert("En el celular Micrófono debes pegar tu API Key de Gemini.");
+        if (rol === "mic" && GEMINI_KEY.length < 20) {
+            alert("En el celular Micrófono debes pegar tu API Key válida de Google AI Studio.");
             return;
         }
 
@@ -180,9 +178,6 @@
         }
     }
 
-    // ==========================================
-    // ROL 1: MODERADOR (HOST DE LA SALA P2P)
-    // ==========================================
     function iniciarPeerModerador() {
         const peerId = `conf-mod-${SALA_ID}`;
         peer = new Peer(peerId);
@@ -195,7 +190,6 @@
             conexionP2P = conn;
             actualizarBadge("mod-conn-status", "🟢 Micrófono Conectado", "#10b981");
 
-            // Enviar estado actual apenas se conecte
             conn.on("open", () => {
                 conn.send({ tipo: "estado", activa: escuchaActiva });
             });
@@ -258,11 +252,8 @@
         });
     }
 
-    // ==========================================
-    // ROL 2: MICRÓFONO + LLAMADA DIRECTA A GEMINI
-    // ==========================================
     function iniciarPeerMicrofono() {
-        peer = new Peer(); // ID aleatorio cliente
+        peer = new Peer();
         peer.on("open", () => {
             conectarConModerador();
         });
@@ -387,10 +378,13 @@
             "- Máximo 22 palabras por pregunta.";
 
         try {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_KEY}`;
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`;
             const response = await fetch(url, {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: {
+                    "Content-Type": "application/json",
+                    "x-goog-api-key": GEMINI_KEY
+                },
                 body: JSON.stringify({
                     contents: [{ parts: [{ text: prompt }] }]
                 })
@@ -398,7 +392,7 @@
 
             const data = await response.json();
             if (!response.ok) {
-                throw new Error(data.error?.message || "Error en API Gemini");
+                throw new Error(data.error?.message || "Clave rechazada por Google AI");
             }
 
             const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
