@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Panel En Vivo - Conferencia</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { background: #0f172a; color: #f8fafc; min-height: 100vh; display: flex; flex-direction: column; }
+
+        /* Pantalla de conexión inicial */
+        #setup-screen {
+            padding: 24px; max-width: 480px; margin: auto; width: 100%;
+            display: flex; flex-direction: column; gap: 14px;
+        }
+        .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 20px; }
+        h1 { font-size: 1.3rem; color: #38bdf8; margin-bottom: 6px; }
+        p.sub { font-size: 0.85rem; color: #94a3b8; margin-bottom: 12px; }
+        input {
+            width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #475569;
+            background: #0f172a; color: #fff; font-size: 0.95rem; margin-bottom: 12px;
+        }
+        .btn {
+            width: 100%; padding: 14px; border: none; border-radius: 10px;
+            font-weight: 700; font-size: 1rem; cursor: pointer; margin-bottom: 10px;
+        }
+        .btn-mod { background: #10b981; color: #052e16; }
+        .btn-mic { background: #f59e0b; color: #451a03; }
+
+        /* Vista Moderador (Chat en Vivo) */
+        #mod-screen { display: none; flex-direction: column; height: 100vh; }
+        .mod-header {
+            background: #1e293b; padding: 14px 16px; border-bottom: 1px solid #334155;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        #btn-toggle-listen {
+            padding: 10px 18px; border-radius: 999px; border: none; font-weight: 800;
+            font-size: 0.9rem; cursor: pointer; transition: 0.2s;
+        }
+        .state-off { background: #ef4444; color: #fff; }
+        .state-on { background: #10b981; color: #052e16; box-shadow: 0 0 15px rgba(16, 185, 129, 0.5); }
+
+        #chat-feed {
+            flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px;
+        }
+        .msg-bubble {
+            background: #1e293b; border-left: 4px solid #38bdf8; border-radius: 10px;
+            padding: 12px 14px; animation: fadeIn 0.3s ease;
+        }
+        .msg-bubble.read { opacity: 0.45; border-left-color: #64748b; }
+        .msg-meta {
+            display: flex; justify-content: space-between; font-size: 0.78rem;
+            color: #38bdf8; font-weight: 700; margin-bottom: 5px;
+        }
+        .msg-text { font-size: 1.05rem; line-height: 1.4; color: #f1f5f9; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Vista Micrófono (Celular Escenario) */
+        #mic-screen {
+            display: none; flex-direction: column; align-items: center; justify-content: center;
+            height: 100vh; padding: 24px; text-align: center;
+        }
+        .pulse-ring {
+            width: 110px; height: 110px; border-radius: 50%; background: #334155;
+            display: flex; align-items: center; justify-content: center; font-size: 2.5rem;
+            margin-bottom: 20px; transition: 0.3s;
+        }
+        .pulse-ring.active { background: #ef4444; box-shadow: 0 0 30px rgba(239, 68, 68, 0.6); }
+        .timer-box { font-size: 2.2rem; font-family: monospace; font-weight: bold; color: #38bdf8; margin: 10px 0; }
+        .transcript-preview {
+            background: #1e293b; border-radius: 10px; padding: 12px; width: 100%; max-width: 420px;
+            height: 110px; overflow-y: auto; font-size: 0.85rem; color: #cbd5e1; text-align: left;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- PANTALLA 1: ELEGIR ROL -->
+    <div id="setup-screen">
+        <div class="card">
+            <h1>Conferencia En Vivo IA</h1>
+            <p class="sub">Pega la URL de Cloudflare Tunnel generada en tu PC de casa:</p>
+            <input type="url" id="server-url" placeholder="https://xxxx.trycloudflare.com">
+            <button class="btn btn-mod" onclick="iniciarRol('mod')">📱 Celular 3: Moderador (Ver Preguntas)</button>
+            <button class="btn btn-mic" onclick="iniciarRol('mic')">🎙️ Celular 2: Micrófono (Escuchar Sala)</button>
+        </div>
+    </div>
+
+    <!-- PANTALLA 2: MODERADOR (CHAT EN VIVO) -->
+    <div id="mod-screen">
+        <div class="mod-header">
+            <div>
+                <div style="font-weight: 800; font-size: 1rem;">Público En Vivo</div>
+                <div id="mod-status-txt" style="font-size: 0.75rem; color: #94a3b8;">Escucha pausada</div>
+            </div>
+            <button id="btn-toggle-listen" class="state-off" onclick="toggleEscucha()">ACTIVAR CHAT</button>
+        </div>
+        <div id="chat-feed">
+            <div style="text-align:center; color:#64748b; margin-top:40px; font-size:0.9rem;">
+                Pulsa "ACTIVAR CHAT" cuando la oradora hable de un tema donde quieras recibir preguntas.
+            </div>
+        </div>
+    </div>
+
+    <!-- PANTALLA 3: MICRÓFONO DEL SALÓN -->
+    <div id="mic-screen">
+        <div class="pulse-ring" id="mic-icon">🎙️</div>
+        <h2 id="mic-state-title">Esperando orden del Moderador...</h2>
+        <div class="timer-box" id="mic-timer">00 / 120s</div>
+        <p style="font-size: 0.8rem; color: #94a3b8; margin-bottom: 12px;">Bloque de captura automática cada 2 minutos</p>
+        <div class="transcript-preview" id="mic-live-text">Listo para escuchar...</div>
+    </div>
+
+<script>
+    let SERVER_URL = "";
+    let rolActual = "";
+    let escuchaActiva = false;
+    let ultimoPreguntaId = 0;
+
+    // Variables del micrófono
+    const TIEMPO_BLOQUE_SEG = 120;
+    let segundosAcumulados = 0;
+    let bufferTexto = "";
+    let recognition = null;
+    let grabandoVoz = false;
+
+    // Recuperar URL guardada si ya se ingresó antes
+    const savedUrl = localStorage.getItem("conf_server_url");
+    if (savedUrl) document.getElementById("server-url").value = savedUrl;
+
+    function iniciarRol(rol) {
+        const urlInput = document.getElementById("server-url").value.trim().replace(/\/$/, "");
+        if (!urlInput.startsWith("http")) {
+            alert("Ingresa la URL válida de Cloudflare Tunnel (https://...)");
+            return;
+        }
+        SERVER_URL = urlInput;
+        localStorage.setItem("conf_server_url", SERVER_URL);
+        rolActual = rol;
+
+        document.getElementById("setup-screen").style.display = "none";
+
+        if (rol === "mod") {
+            document.getElementById("mod-screen").style.display = "flex";
+            setInterval(sincronizarModerador, 3000);
+            sincronizarModerador();
+        } else {
+            document.getElementById("mic-screen").style.display = "flex";
+            prepararReconocimientoVoz();
+            setInterval(cicloMicrofono, 1000);
+        }
+    }
+
+    // ==========================================
+    // LÓGICA DEL CELULAR MODERADOR
+    // ==========================================
+    async function toggleEscucha() {
+        const nuevoEstado = !escuchaActiva;
+        try {
+            const res = await fetch(`${SERVER_URL}/toggle`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ activa: nuevoEstado })
+            });
+            const data = await res.json();
+            actualizarBotonModerador(data.escucha_activa);
+        } catch (e) {
+            alert("No se pudo conectar con la PC de casa.");
+        }
+    }
+
+    function actualizarBotonModerador(activa) {
+        escuchaActiva = activa;
+        const btn = document.getElementById("btn-toggle-listen");
+        const txt = document.getElementById("mod-status-txt");
+        if (activa) {
+            btn.className = "state-on";
+            btn.textContent = "CHAT ACTIVO (PAUSAR)";
+            txt.textContent = "Escuchando bloques de 120s...";
+            txt.style.color = "#10b981";
+        } else {
+            btn.className = "state-off";
+            btn.textContent = "ACTIVAR CHAT";
+            txt.textContent = "Escucha pausada";
+            txt.style.color = "#94a3b8";
+        }
+    }
+
+    async function sincronizarModerador() {
+        try {
+            const res = await fetch(`${SERVER_URL}/estado?desde_id=${ultimoPreguntaId}`);
+            const data = await res.json();
+            actualizarBotonModerador(data.escucha_activa);
+
+            if (data.preguntas && data.preguntas.length > 0) {
+                const feed = document.getElementById("chat-feed");
+                if (ultimoPreguntaId === 0) feed.innerHTML = "";
+
+                data.preguntas.forEach(p => {
+                    ultimoPreguntaId = Math.max(ultimoPreguntaId, p.id);
+                    const div = document.createElement("div");
+                    div.className = "msg-bubble";
+                    div.onclick = () => div.classList.toggle("read");
+                    div.innerHTML = `
+                        <div class="msg-meta">
+                            <span>👤 ${p.autor}</span>
+                            <span>${p.hora} (Tocar para marcar leída)</span>
+                        </div>
+                        <div class="msg-text">${p.texto}</div>
+                    `;
+                    feed.appendChild(div);
+                    feed.scrollTop = feed.scrollHeight;
+                });
+            }
+        } catch (e) {
+            console.log("Reintentando conexión con servidor...");
+        }
+    }
+
+    // ==========================================
+    // LÓGICA DEL CELULAR MICRÓFONO (120 SEGUNDOS)
+    // ==========================================
+    function prepararReconocimientoVoz() {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+            alert("Este navegador no soporta reconocimiento de voz. Usa Google Chrome en Android.");
+            return;
+        }
+        recognition = new SpeechRecognition();
+        recognition.lang = "es-AR";
+        recognition.continuous = true;
+        recognition.interimResults = true;
+
+        recognition.onresult = (event) => {
+            let textoIntermedio = "";
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+                if (event.results[i].isFinal) {
+                    bufferTexto += event.results[i][0].transcript + " ";
+                } else {
+                    textoIntermedio += event.results[i][0].transcript;
+                }
+            }
+            document.getElementById("mic-live-text").textContent = (bufferTexto + textoIntermedio).slice(-350);
+        };
+
+        recognition.onend = () => {
+            // Reiniciar automáticamente si la escucha sigue activa (Chrome corta cada ~45s)
+            if (grabandoVoz) {
+                try { recognition.start(); } catch (e) {}
+            }
+        };
+    }
+
+    let contadorPoll = 0;
+    async function cicloMicrofono() {
+        contadorPoll++;
+        // Consultar al servidor cada 3 segundos si el moderador activó el chat
+        if (contadorPoll % 3 === 0) {
+            try {
+                const res = await fetch(`${SERVER_URL}/estado?desde_id=999999`);
+                const data = await res.json();
+                escuchaActiva = data.escucha_activa;
+            } catch (e) {}
+        }
+
+        const icon = document.getElementById("mic-icon");
+        const title = document.getElementById("mic-state-title");
+        const timerEl = document.getElementById("mic-timer");
+
+        if (escuchaActiva) {
+            if (!grabandoVoz) {
+                grabandoVoz = true;
+                segundosAcumulados = 0;
+                bufferTexto = "";
+                try { recognition.start(); } catch (e) {}
+            }
+            icon.classList.add("active");
+            title.textContent = "Escuchando conferencia...";
+            segundosAcumulados++;
+            timerEl.textContent = `${String(segundosAcumulados).padStart(2, '0')} / ${TIEMPO_BLOQUE_SEG}s`;
+
+            // Al completar los 120 segundos, enviar bloque a Windows 10 y reiniciar contador
+            if (segundosAcumulados >= TIEMPO_BLOQUE_SEG) {
+                const textoAEnviar = bufferTexto.trim();
+                bufferTexto = "";
+                segundosAcumulados = 0;
+                if (textoAEnviar.length > 20) {
+                    enviarBloqueAlServidor(textoAEnviar);
+                }
+            }
+        } else {
+            if (grabandoVoz) {
+                grabandoVoz = false;
+                try { recognition.stop(); } catch (e) {}
+                // Si quedaron al menos 30 segundos acumulados antes de pausar, enviarlos igual
+                if (bufferTexto.trim().length > 40) {
+                    enviarBloqueAlServidor(bufferTexto.trim());
+                }
+                bufferTexto = "";
+                segundosAcumulados = 0;
+            }
+            icon.classList.remove("active");
+            title.textContent = "En pausa (Esperando botón del Moderador)";
+            timerEl.textContent = `00 / ${TIEMPO_BLOQUE_SEG}s`;
+        }
+    }
+
+    async function enviarBloqueAlServidor(texto) {
+        document.getElementById("mic-live-text").textContent = "⏳ Enviando bloque a la IA en casa...";
+        try {
+            await fetch(`${SERVER_URL}/procesar_audio`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ texto: texto })
+            });
+        } catch (e) {
+            console.error("Error enviando bloque:", e);
+        }
+    }
+</script>
+</body>
+</html>
