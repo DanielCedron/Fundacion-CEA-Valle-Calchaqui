@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cámara P2P para OBS</title>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body {
+            background: #090d16;
+            color: #f8fafc;
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Pantalla Inicial */
+        #setup-screen {
+            margin: auto;
+            width: 90%;
+            max-width: 420px;
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 14px;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        h1 { font-size: 1.3rem; color: #38bdf8; }
+        p.sub { font-size: 0.85rem; color: #94a3b8; }
+        label { font-size: 0.8rem; color: #cbd5e1; font-weight: 600; }
+        input, select {
+            width: 100%;
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid #475569;
+            background: #0f172a;
+            color: #fff;
+            font-size: 0.95rem;
+        }
+        .btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .btn-cam { background: #ef4444; color: #fff; }
+        .btn-pc { background: #10b981; color: #052e16; }
+
+        /* Contenedor de Video (Celular y PC) */
+        #video-screen {
+            display: none;
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background: #000;
+        }
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain; /* Mantiene proporción exacta sin recortes para OBS */
+            background: #000;
+        }
+
+        /* Controles flotantes */
+        .overlay-top {
+            position: absolute;
+            top: 14px;
+            left: 14px;
+            right: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .badge {
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid #334155;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            backdrop-filter: blur(4px);
+        }
+        .overlay-bottom {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            z-index: 10;
+            padding: 0 16px;
+        }
+        .ctrl-btn {
+            background: rgba(30, 41, 59, 0.9);
+            color: #fff;
+            border: 1px solid #475569;
+            padding: 12px 18px;
+            border-radius: 999px;
+            font-weight: 700;
+            font-size: 0.9rem;
+            cursor: pointer;
+            backdrop-filter: blur(4px);
+        }
+        .ctrl-btn:active { transform: scale(0.96); }
+
+        /* Modo limpio para capturar en OBS */
+        .obs-clean .overlay-top,
+        .obs-clean .overlay-bottom {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- PANTALLA DE CONFIGURACIÓN -->
+    <div id="setup-screen">
+        <h1>Cámara Inalámbrica P2P</h1>
+        <p class="sub">Transmisión directa de video sin audio para OBS Studio.</p>
+
+        <label>Nombre de Cámara (Debe coincidir en ambos):</label>
+        <input type="text" id="cam-id" value="camara-escenario-1" placeholder="ej: camara1">
+
+        <label>Calidad de Video (Solo afecta al Celular):</label>
+        <select id="video-quality">
+            <option value="720" selected>HD 720p (Recomendado - Fluido y ligero)</option>
+            <option value="1080">Full HD 1080p (Mayor nitidez)</option>
+            <option value="480">SD 480p (Wi-Fi lento / Baja latencia)</option>
+        </select>
+
+        <button class="btn btn-pc" onclick="iniciarReceptorPC()">💻 1. Abrir en PC (Receptor OBS)</button>
+        <button class="btn btn-cam" onclick="iniciarEmisorCelular()">📱 2. Abrir en Celular (Enviar Cámara)</button>
+    </div>
+
+    <!-- PANTALLA DE VIDEO -->
+    <div id="video-screen" ondblclick="toggleModoLimpio()">
+        <div class="overlay-top">
+            <div class="badge" id="status-badge">Iniciando...</div>
+            <div class="badge" id="res-badge">--</div>
+        </div>
+
+        <video id="video-player" autoplay playsinline muted></video>
+
+        <!-- Controles Celular -->
+        <div class="overlay-bottom" id="controls-cam" style="display: none;">
+            <button class="ctrl-btn" onclick="alternarCamara()">🔄 Cambiar Cámara (Trasera / Frontal)</button>
+        </div>
+
+        <!-- Controles PC -->
+        <div class="overlay-bottom" id="controls-pc" style="display: none;">
+            <button class="ctrl-btn" onclick="toggleModoLimpio()">👁️ Ocultar Botones (Doble clic para volver)</button>
+            <button class="ctrl-btn" onclick="pantallaCompleta()">⛶ Pantalla Completa</button>
+        </div>
+    </div>
+
+<script>
+    let peer = null;
+    let streamActual = null;
+    let llamadaActiva = null;
+    let usandoTrasera = true;
+    let salaID = "";
+
+    // Recuperar ID guardado
+    if (localStorage.getItem("obs_cam_id")) {
+        document.getElementById("cam-id").value = localStorage.getItem("obs_cam_id");
+    }
+
+    function obtenerIDNormalizado() {
+        const raw = document.getElementById("cam-id").value.trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+        if (!raw) {
+            alert("Ingresa un nombre de cámara válido.");
+            return null;
+        }
+        localStorage.setItem("obs_cam_id", raw);
+        return raw;
+    }
+
+    function setEstado(texto, color = "#38bdf8") {
+        const el = document.getElementById("status-badge");
+        el.textContent = texto;
+        el.style.color = color;
+    }
+
+    // ==========================================
+    // MODO 1: PC RECEPTOR (PARA OBS)
+    // ==========================================
+    function iniciarReceptorPC() {
+        salaID = obtenerIDNormalizado();
+        if (!salaID) return;
+
+        document.getElementById("setup-screen").style.display = "none";
+        document.getElementById("video-screen").style.display = "block";
+        document.getElementById("controls-pc").style.display = "flex";
+
+        const peerIdPC = `obs-pc-${salaID}`;
+        peer = new Peer(peerIdPC);
+
+        peer.on("open", () => {
+            setEstado(`🟢 Esperando celular en sala "${salaID}"...`, "#10b981");
+        });
+
+        peer.on("call", (call) => {
+            llamadaActiva = call;
+            // Responder sin enviar stream de vuelta (solo recibir)
+            call.answer();
+
+            call.on("stream", (remoteStream) => {
+                const video = document.getElementById("video-player");
+                video.srcObject = remoteStream;
+                setEstado("🔴 EN VIVO (Solo Video)", "#ef4444");
+
+                video.onloadedmetadata = () => {
+                    document.getElementById("res-badge").textContent = `${video.videoWidth}x${video.videoHeight}`;
+                };
+            });
+
+            call.on("close", () => {
+                setEstado("🟡 Señal perdida. Esperando reconexión...", "#f59e0b");
+            });
+        });
+
+        peer.on("error", (err) => {
+            setEstado(`⚠️ Error P2P: ${err.type}`, "#ef4444");
+        });
+    }
+
+    function toggleModoLimpio() {
+        document.getElementById("video-screen").classList.toggle("obs-clean");
+    }
+
+    function pantallaCompleta() {
+        const elem = document.getElementById("video-screen");
+        if (!document.fullscreenElement) {
+            elem.requestFullscreen().catch(() => {});
+        } else {
+            document.exitFullscreen().catch(() => {});
+        }
+    }
+
+    // ==========================================
+    // MODO 2: CELULAR EMISOR (CÁMARA)
+    // ==========================================
+    async function iniciarEmisorCelular() {
+        salaID = obtenerIDNormalizado();
+        if (!salaID) return;
+
+        document.getElementById("setup-screen").style.display = "none";
+        document.getElementById("video-screen").style.display = "block";
+        document.getElementById("controls-cam").style.display = "flex";
+
+        // Evitar que se apague la pantalla del teléfono
+        if ("wakeLock" in navigator) {
+            try { await navigator.wakeLock.request("screen"); } catch (e) {}
+        }
+
+        const ok = await capturarCamara();
+        if (!ok) return;
+
+        peer = new Peer();
+        peer.on("open", () => {
+            llamarAPC();
+        });
+
+        peer.on("error", (err) => {
+            setEstado(`⚠️ Error: ${err.type} (¿PC abierta?)`, "#ef4444");
+            setTimeout(llamarAPC, 3000);
+        });
+    }
+
+    async function capturarCamara() {
+        if (streamActual) {
+            streamActual.getTracks().forEach(track => track.stop());
+        }
+
+        const altoDeseado = parseInt(document.getElementById("video-quality").value, 10);
+        const constraints = {
+            audio: false, // Sin audio
+            video: {
+                facingMode: usandoTrasera ? { ideal: "environment" } : { ideal: "user" },
+                height: { ideal: altoDeseado },
+                frameRate: { ideal: 30, max: 30 }
+            }
+        };
+
+        try {
+            streamActual = await navigator.mediaDevices.getUserMedia(constraints);
+            const video = document.getElementById("video-player");
+            video.srcObject = streamActual;
+
+            const track = streamActual.getVideoTracks()[0];
+            const settings = track.getSettings();
+            document.getElementById("res-badge").textContent = `${settings.width || "?"}x${settings.height || "?"}`;
+            return true;
+        } catch (err) {
+            alert("No se pudo acceder a la cámara: " + err.message);
+            return false;
+        }
+    }
+
+    function llamarAPC() {
+        if (!peer || !streamActual) return;
+        const destinoPC = `obs-pc-${salaID}`;
+        setEstado("⏳ Conectando con la PC...", "#f59e0b");
+
+        llamadaActiva = peer.call(destinoPC, streamActual);
+
+        if (llamadaActiva) {
+            setEstado(`🔴 Transmitiendo (${usandoTrasera ? "Trasera" : "Frontal"})`, "#10b981");
+            llamadaActiva.on("close", () => {
+                setEstado("🟡 Desconectado de PC. Reintentando...", "#f59e0b");
+                setTimeout(llamarAPC, 2500);
+            });
+        }
+    }
+
+    async function alternarCamara() {
+        usandoTrasera = !usandoTrasera;
+        setEstado("🔄 Cambiando lente...", "#38bdf8");
+
+        const ok = await capturarCamara();
+        if (!ok) return;
+
+        // Reemplazar la pista de video en vivo sin cortar la conexión WebRTC con la PC
+        if (llamadaActiva && llamadaActiva.peerConnection) {
+            const nuevoVideoTrack = streamActual.getVideoTracks()[0];
+            const sender = llamadaActiva.peerConnection
+                .getSenders()
+                .find(s => s.track && s.track.kind === "video");
+
+            if (sender) {
+                await sender.replaceTrack(nuevoVideoTrack);
+                setEstado(`🔴 Transmitiendo (${usandoTrasera ? "Trasera" : "Frontal"})`, "#10b981");
+                return;
+            }
+        }
+
+        // Si no había conexión activa, reconectar
+        llamarAPC();
+    }
+</script>
+</body>
+</html>
