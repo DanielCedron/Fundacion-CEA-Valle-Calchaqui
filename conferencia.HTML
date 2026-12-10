@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Conferencia IA Directa (Con Diagnóstico)</title>
+    <title>Conferencia IA Directa</title>
     <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
@@ -96,14 +96,14 @@
         <div class="card">
             <h1>Conferencia IA Directa</h1>
             <p style="font-size: 0.82rem; color: #94a3b8; margin-bottom: 14px;">
-                Conexión directa P2P + Diagnóstico en tiempo real.
+                Conexión directa P2P + Gemini 3.5 Flash-Lite.
             </p>
 
             <label>1. Nombre de Sala (Igual en ambos celulares):</label>
             <input type="text" id="room-code" placeholder="ej: charla2026" value="sala-evento-01">
 
-            <label>2. API Key de Google AI Studio (Debe empezar con AIzaSy...):</label>
-            <input type="password" id="gemini-key" placeholder="AIzaSy...">
+            <label>2. API Key de Google AI Studio:</label>
+            <input type="password" id="gemini-key" placeholder="Pega tu API Key aquí...">
 
             <button class="btn btn-mod" onclick="iniciarRol('mod')">📱 Celular 3: Moderador (Chat)</button>
             <button class="btn btn-mic" onclick="iniciarRol('mic')">🎙️ Celular 2: Micrófono (Escucha + IA)</button>
@@ -124,7 +124,7 @@
         </div>
         <div id="chat-feed">
             <div style="text-align:center; color:#64748b; margin-top:30px; font-size:0.88rem;">
-                Conecta el celular Micrófono y pulsa <b>🧪 Probar IA</b> para verificar que Gemini responde antes de empezar.
+                Conecta el celular Micrófono y pulsa <b>🧪 Probar IA</b> o <b>ACTIVAR CHAT</b>.
             </div>
         </div>
     </div>
@@ -140,6 +140,7 @@
     </div>
 
 <script>
+    const MODELO_GEMINI = "gemini-3.5-flash-lite";
     const TIEMPO_BLOQUE_SEG = 30;
     const MIN_CARACTERES = 10;
     const NOMBRES_PUBLICO = [
@@ -171,7 +172,7 @@
             return;
         }
         if (rol === "mic" && GEMINI_KEY.length < 20) {
-            alert("Pega tu API Key válida de Google AI Studio (empieza con AIzaSy...).");
+            alert("Pega tu API Key válida de Google AI Studio.");
             return;
         }
 
@@ -448,7 +449,7 @@
             "- Máximo 22 palabras por pregunta.";
 
         try {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`;
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODELO_GEMINI}:generateContent?key=${encodeURIComponent(GEMINI_KEY)}`;
             const response = await fetch(url, {
                 method: "POST",
                 headers: {
