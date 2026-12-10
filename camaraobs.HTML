@@ -281,31 +281,51 @@
     async function capturarCamara() {
         if (streamActual) {
             streamActual.getTracks().forEach(track => track.stop());
+            streamActual = null;
         }
 
         const altoDeseado = parseInt(document.getElementById("video-quality").value, 10);
-        const constraints = {
-            audio: false, // Sin audio
-            video: {
-                facingMode: usandoTrasera ? { ideal: "environment" } : { ideal: "user" },
-                height: { ideal: altoDeseado },
-                frameRate: { ideal: 30, max: 30 }
+        const facing = usandoTrasera ? "environment" : "user";
+
+        const intentos = [
+            {
+                audio: false,
+                video: {
+                    facingMode: { ideal: facing },
+                    width: { ideal: Math.round(altoDeseado * 16 / 9) },
+                    height: { ideal: altoDeseado }
+                }
+            },
+            {
+                audio: false,
+                video: {
+                    facingMode: facing
+                }
+            },
+            {
+                audio: false,
+                video: true
             }
-        };
+        ];
 
-        try {
-            streamActual = await navigator.mediaDevices.getUserMedia(constraints);
-            const video = document.getElementById("video-player");
-            video.srcObject = streamActual;
+        for (const constraints of intentos) {
+            try {
+                streamActual = await navigator.mediaDevices.getUserMedia(constraints);
+                const video = document.getElementById("video-player");
+                video.srcObject = streamActual;
 
-            const track = streamActual.getVideoTracks()[0];
-            const settings = track.getSettings();
-            document.getElementById("res-badge").textContent = `${settings.width || "?"}x${settings.height || "?"}`;
-            return true;
-        } catch (err) {
-            alert("No se pudo acceder a la cámara: " + err.message);
-            return false;
+                const track = streamActual.getVideoTracks()[0];
+                const settings = track.getSettings ? track.getSettings() : {};
+                document.getElementById("res-badge").textContent =
+                    (settings.width && settings.height) ? `${settings.width}x${settings.height}` : "Activa";
+                return true;
+            } catch (err) {
+                console.warn("Reintentando captura con restricciones más simples:", err.name);
+            }
         }
+
+        alert("No se pudo acceder a la cámara: could not start video source. Cierra otras apps y reintenta.");
+        return false;
     }
 
     function llamarAPC() {
