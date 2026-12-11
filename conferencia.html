@@ -250,44 +250,64 @@
         return Math.floor(Math.random() * (max - min + 1)) + min;
     }
 
-    function iniciarRol(rol) {
-        SALA_ID = document.getElementById("room-code").value.trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
-        GEMINI_KEY = document.getElementById("gemini-key").value.trim();
-
-        if (!SALA_ID) {
-            alert("Escribe un nombre de sala.");
-            return;
+    async function solicitarPermisoMicrofono() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            return true; // En navegadores sin getUserMedia, delega el permiso a SpeechRecognition
         }
-        if (rol === "mic" && GEMINI_KEY.length < 20) {
-            alert("Pega tu API Key válida de Google AI Studio en el celular Micrófono.");
-            return;
-        }
-        if (typeof Peer === "undefined") {
-            alert("No se pudo cargar PeerJS. Comprueba tu conexión a Internet y vuelve a cargar la página.");
-            return;
-        }
-
         try {
-            localStorage.setItem("conf_room", SALA_ID);
-            if (GEMINI_KEY) localStorage.setItem("conf_gemini_key", GEMINI_KEY);
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            // Liberamos el stream inmediatamente para no bloquear el micrófono a SpeechRecognition
+            stream.getTracks().forEach(track => track.stop());
+            return true;
         } catch (error) {
-            console.warn("No se pudo guardar la configuración:", error);
-        }
-
-        document.getElementById("setup-screen").style.display = "none";
-
-        if (rol === "mod") {
-            document.getElementById("mod-screen").style.display = "flex";
-            iniciarContadorViewers();
-            iniciarPeerModerador();
-        } else {
-            document.getElementById("mic-screen").style.display = "flex";
-            prepararReconocimientoVoz();
-            iniciarPeerMicrofono();
-            if (intervaloMicrofono) clearInterval(intervaloMicrofono);
-            intervaloMicrofono = setInterval(cicloMicrofono, 1000);
+            alert("Debes permitir el acceso al micrófono para que el sistema pueda escuchar la conferencia.");
+            return false;
         }
     }
+    async function iniciarRol(rol) {
+    SALA_ID = document.getElementById("room-code").value.trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+    GEMINI_KEY = document.getElementById("gemini-key").value.trim();
+
+    if (!SALA_ID) {
+        alert("Escribe un nombre de sala.");
+        return;
+    }
+    if (rol === "mic" && GEMINI_KEY.length < 20) {
+        alert("Pega tu API Key válida de Google AI Studio en el celular Micrófono.");
+        return;
+    }
+    if (typeof Peer === "undefined") {
+        alert("No se pudo cargar PeerJS. Comprueba tu conexión a Internet y vuelve a cargar la página.");
+        return;
+    }
+
+    // Dispara la ventana emergente nativa de permisos del micrófono al hacer clic
+    if (rol === "mic") {
+        const permisoConcedido = await solicitarPermisoMicrofono();
+        if (!permisoConcedido) return;
+    }
+
+    try {
+        localStorage.setItem("conf_room", SALA_ID);
+        if (GEMINI_KEY) localStorage.setItem("conf_gemini_key", GEMINI_KEY);
+    } catch (error) {
+        console.warn("No se pudo guardar la configuración:", error);
+    }
+
+    document.getElementById("setup-screen").style.display = "none";
+
+    if (rol === "mod") {
+        document.getElementById("mod-screen").style.display = "flex";
+        iniciarContadorViewers();
+        iniciarPeerModerador();
+    } else {
+        document.getElementById("mic-screen").style.display = "flex";
+        prepararReconocimientoVoz();
+        iniciarPeerMicrofono();
+        if (intervaloMicrofono) clearInterval(intervaloMicrofono);
+        intervaloMicrofono = setInterval(cicloMicrofono, 1000);
+    }
+}
 
     // ==========================================
     // CONTADOR ORGÁNICO DE ESPECTADORES
